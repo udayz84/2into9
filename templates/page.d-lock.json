@@ -138,6 +138,7 @@
         "product_title": "D-LOCK",
         "product_subtitle": "Performance Series",
         "price": "Rs.929.00",
+        "automatic_discount_percent": 10,
         "select_size_label": "Select Size",
         "size_options": "S,M,L,XL,XXL",
         "default_size": "M",

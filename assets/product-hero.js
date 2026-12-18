@@ -1010,6 +1010,23 @@ class ProductHero extends HTMLElement {
       input => {
 
         input.addEventListener(
+          'click',
+          () => {
+            if (!input.checked) {
+              return;
+            }
+
+            const quantity =
+              parseInt(
+                input.dataset.qty,
+                10
+              ) || 1;
+
+            this.updateBundleUrl(quantity);
+          }
+        );
+
+        input.addEventListener(
           'change',
           () => {
 
@@ -1044,6 +1061,7 @@ class ProductHero extends HTMLElement {
 
             const discount =
               parseInt(
+                input.dataset.discountPercent ||
                 input.dataset.discount,
                 10
               ) || 0;
@@ -1051,6 +1069,8 @@ class ProductHero extends HTMLElement {
 
             this.state.quantity =
               quantity;
+
+            this.updateBundleUrl(quantity);
 
             /*
              * Mark this update as an explicit
@@ -1129,6 +1149,105 @@ class ProductHero extends HTMLElement {
       }
     );
 
+    if (!this._bundlePopstateBound) {
+      this._bundlePopstateBound = true;
+      window.addEventListener('popstate', () => {
+        const urlBundle = this.getBundleInputFromUrl();
+        if (!urlBundle || urlBundle.checked) return;
+
+        this.querySelectorAll('.ph-bundle__input').forEach(bundleInput => {
+          const isMatch = bundleInput === urlBundle;
+          bundleInput.checked = isMatch;
+          bundleInput.closest('.ph-bundle')?.classList.toggle('is-selected', isMatch);
+        });
+
+        const quantity = parseInt(urlBundle.dataset.qty, 10) || 1;
+        const discount =
+          parseInt(
+            urlBundle.dataset.discountPercent ||
+            urlBundle.dataset.discount,
+            10
+          ) || 0;
+
+        this.state.quantity = quantity;
+        this.state.quantityFromBundle = true;
+        this.state.bundleQuantity = quantity;
+        this.state.discount = discount;
+        this.state.priceEach = urlBundle.dataset.priceEach || '';
+        this.state.totalPrice = urlBundle.dataset.totalPrice || '';
+
+        this.updateProductQuantity(quantity);
+        this.emit();
+        delete this.state.quantityFromBundle;
+      });
+    }
+
+  }
+
+
+  /*
+   * =========================================================
+   * BUNDLE URL SYNC (for shareable / marketing links)
+   * =========================================================
+   */
+
+  getBundleInputFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw =
+        params.get('pack') ??
+        params.get('qty') ??
+        params.get('quantity');
+
+      if (!raw) {
+        return null;
+      }
+
+      const requestedQty = parseInt(raw, 10);
+
+      if (!Number.isFinite(requestedQty) || requestedQty <= 0) {
+        return null;
+      }
+
+      const inputs = Array.from(
+        this.querySelectorAll('.ph-bundle__input')
+      );
+
+      return (
+        inputs.find(
+          input => parseInt(input.dataset.qty, 10) === requestedQty
+        ) || null
+      );
+    } catch (error) {
+      return null;
+    }
+  }
+
+
+  updateBundleUrl(quantity) {
+    if (
+      !quantity ||
+      typeof window === 'undefined' ||
+      !window.history ||
+      typeof window.history.replaceState !== 'function'
+    ) {
+      return;
+    }
+
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('pack', String(quantity));
+
+      if (url.toString() !== window.location.href) {
+        window.history.replaceState(
+          window.history.state,
+          '',
+          url.toString()
+        );
+      }
+    } catch (error) {
+      // Ignore URL errors in restricted contexts
+    }
   }
 
 
@@ -1730,6 +1849,17 @@ class ProductHero extends HTMLElement {
     }
 
 
+    const urlBundle = this.getBundleInputFromUrl();
+
+    if (urlBundle) {
+      this.querySelectorAll('.ph-bundle__input').forEach(bundleInput => {
+        const isMatch = bundleInput === urlBundle;
+        bundleInput.checked = isMatch;
+        bundleInput.closest('.ph-bundle')?.classList.toggle('is-selected', isMatch);
+      });
+    }
+
+
     const checkedBundle =
       this.querySelector(
         '.ph-bundle__input:checked'
@@ -1743,6 +1873,13 @@ class ProductHero extends HTMLElement {
           checkedBundle.dataset.qty,
           10
         ) || 1;
+
+      this.state.discount =
+        parseInt(
+          checkedBundle.dataset.discountPercent ||
+          checkedBundle.dataset.discount,
+          10
+        ) || 0;
 
       this.state.priceEach =
         checkedBundle.dataset.priceEach || '';
